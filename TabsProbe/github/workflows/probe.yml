@@ -1,0 +1,29 @@
+name: Build TabsProbe
+on:
+  workflow_dispatch: {}
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+
+      - name: Extract FusionCore's BepInEx libraries
+        run: |
+          mkdir -p TabsProbe/libs bep
+          unzip -q -o fusionApp/src/main/assets/BepInEx-arm64.zip -d bep
+          cp bep/core/*.dll TabsProbe/libs/
+
+      - name: Build plugin
+        run: dotnet build TabsProbe/TabsProbe.csproj -c Release
+
+      - name: Upload plugin
+        uses: actions/upload-artifact@v4
+        with:
+          name: TabsProbe
+          path: TabsProbe/bin/Release/**/TabsProbe.dll
+          if-no-files-found: error
