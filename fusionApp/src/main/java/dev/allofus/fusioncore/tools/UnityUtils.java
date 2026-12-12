@@ -1,17 +1,25 @@
 package dev.allofus.fusioncore.tools;
 
+import android.util.Log;
+
 import java.io.File;
 import java.io.FileInputStream;
 import java.io.IOException;
 import java.io.RandomAccessFile;
 import java.util.HashMap;
+import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 // https://github.com/BepInEx/BepInEx/blob/3fab71a1914132a1ce3a545caf3192da603f2258/Runtimes/Unity/BepInEx.Unity.Common/UnityInfo.cs#L61
 public class UnityUtils {
 
+    private static final String TAG = "UnityUtils";
     private static final int MAX_VERSION_LENGTH = 32;
     private static final Pattern UNITY_VERSION_PATTERN = Pattern.compile("^\\d+\\.\\d+\\.\\d+(?:[abcfp]\\d+|rc\\d+)?$");
+
+    // Unity China builds append "c<N>" after the release number (TABS Pocket Edition: 2022.3.62f3c1), and some
+    // sources append a revision hash. Keep only the leading "major.minor.patch<type><number>" token.
+    private static final Pattern UNITY_VERSION_PREFIX = Pattern.compile("^(\\d+\\.\\d+\\.\\d+[abfp]\\d+)");
 
     private static final HashMap<String, int[]> lookupMap = new HashMap<>() {{
         put("globalgamemanagers", new int[]{0x14, 0x30});
@@ -44,10 +52,15 @@ public class UnityUtils {
                     }
 
                     reader.seek(offset);
-                    String candidate = readAsciiString(reader, MAX_VERSION_LENGTH);
+                    String raw = readAsciiString(reader, MAX_VERSION_LENGTH);
+                    String candidate = normalizeVersion(raw);
                     if (isValidUnityVersion(candidate)) {
+                        Log.i(TAG, "Unity version read from " + fileName + " at 0x" + Integer.toHexString(offset)
+                                + ": " + raw + " -> " + candidate);
                         return candidate;
                     }
+                    Log.w(TAG, "Rejected Unity version candidate from " + fileName + " at 0x"
+                            + Integer.toHexString(offset) + ": " + raw);
                 }
             } catch (IOException ignored) {
                 return null;
@@ -101,6 +114,14 @@ public class UnityUtils {
         }
 
         return builder.toString().trim();
+    }
+
+    private static String normalizeVersion(String value) {
+        if (value == null || isValidUnityVersion(value)) {
+            return value;
+        }
+        Matcher match = UNITY_VERSION_PREFIX.matcher(value);
+        return match.find() ? match.group(1) : value;
     }
 
     private static boolean isValidUnityVersion(String value) {
